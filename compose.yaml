@@ -61,6 +61,7 @@ services:
       TZ: "${TZ:-Asia/Shanghai}"
       # 关闭镜像自带的 nginx，UI 只做控制台，真正的 nginx 在 nginx 容器里
       NGINX_UI_DISABLE_BUNDLED_NGINX: "true"
+      NGINX_UI_IGNORE_DOCKER_SOCKET: "true"
       NGINX_UI_SERVER_PORT: "9000"
       # 配置目录、日志、pid 与 nginx 容器保持完全一致的绝对路径
       NGINX_UI_NGINX_CONFIG_DIR: "/etc/nginx"
