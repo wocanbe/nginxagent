@@ -44,7 +44,7 @@ agent 不会在配置非法时自动 reload；但如果你手工改了文件又�
 
 ```bash
 tar -xzf nginxagent_0.0.1_linux_amd64.tar.gz
-cp nginxagent_0.0.1_linux_amd64/nginx-agent bin/nginx-agent
+cp nginxagent_0.0.1_linux_amd64/nginx-agent ./nginx-agent
 docker compose up -d --force-recreate nginx
 ```
 
@@ -52,13 +52,13 @@ docker compose up -d --force-recreate nginx
 
 ```bash
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
-  go build -trimpath -ldflags="-s -w -X main.version=0.0.1" -o bin/nginx-agent .
+  go build -trimpath -ldflags="-s -w -X main.version=0.0.1" -o nginx-agent .
 docker compose up -d --force-recreate nginx
 ```
 
 升级期间 nginx 会短暂中断（容器重建）。如果在意，可以先 `curl .../api/v1/config/test` 确认配置没问题，再重建。
 
-Linux 服务器上如果容器报 `permission denied`，给二进制补执行权限：`chmod +x bin/nginx-agent`。
+Linux 服务器上如果容器报 `permission denied`，给二进制补执行权限：`chmod +x nginx-agent`。
 
 ## 日志
 
@@ -115,6 +115,22 @@ docker exec nginx-ui sh -c "curl -fsS -X POST 'http://nginx:18080/api/v1/config/
 ### 端口被占
 
 `listen 80` 或 `443` 起不来时，`docker logs mynginx` 会有 `bind() ... address already in use`。检查宿主机是否还有别的 nginx 在跑（比如旧的宿主机安装）。上次主进程被强杀留下的 worker 不需要手工清，agent 重启前会清理整个进程组。
+
+### 容器一直 Restarting
+
+先看日志：
+
+```bash
+docker logs --tail 20 mynginx
+```
+
+| 日志 | 原因 | 处理 |
+|---|---|---|
+| `exec /usr/local/bin/nginx-agent failed: No such file or directory` | 没把二进制放到 `./nginx-agent` | 编译/上传 `nginx-agent` 后 `docker compose up -d --force-recreate nginx` |
+| `exec ... failed: Permission denied` | `./nginx-agent` 不存在，被 Docker 建成同名目录；或缺少执行位 | `rm -rf nginx-agent` 后放真实文件，`chmod +x nginx-agent` |
+| `NGINX_AGENT_TOKEN 必须设置` | 缺 `.env` | 写 `.env` 后 `docker compose up -d` |
+
+`./bin` 是整目录挂载，所以换二进制后仍然要 `--force-recreate` 让容器用上新文件。
 
 ### 想看 nginx 是否被自动拉起过
 

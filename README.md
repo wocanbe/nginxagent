@@ -26,7 +26,7 @@
                    └──────────────┬──────────────────┘
                                   │
    ┌──────────┬──────────────────┬────────────────────┐
-   │ config/  │ logs/ run/ www/  │     bin/agent      │
+   │ config/  │ logs/ run/ www/  │   nginx-agent     │
    └──────────┴──────────────────┴────────────────────┘
 ```
 
@@ -44,7 +44,7 @@
 .
 ├── compose.yaml              # 编排：nginx + nginx-ui
 ├── go.mod / *.go             # nginx-agent 源码
-├── bin/nginx-agent           # 编译产物（gitignore）
+├── nginx-agent               # 编译产物（gitignore，compose 直接挂载它）
 ├── .github/workflows/        # release.yml：打 tag 自动出多架构二进制
 ├── LICENSE                   # MIT
 ├── CHANGELOG.md              # 版本变更记录
@@ -80,16 +80,17 @@
 
 ```bash
 tar -xzf nginxagent_0.0.1_linux_amd64.tar.gz
-cp nginxagent_0.0.1_linux_amd64/nginx-agent bin/
-cp nginxagent_0.0.1_linux_amd64/compose.yaml .
-cp -r nginxagent_0.0.1_linux_amd64/config .
+cp -a nginxagent_0.0.1_linux_amd64/. .
 ```
+
+复制后目录结构就和 [compose.yaml](compose.yaml) 期望的一致：`./nginx-agent`、`./compose.yaml`、`./config/`，不需要再手工挪二进制。
 
 **方式二：go install**
 
 ```bash
 GOOS=linux GOARCH=amd64 go install github.com/wocanbe/nginxagent@latest
-cp "$(go env GOPATH)/bin/nginxagent" bin/nginx-agent
+# 交叉编译时 go install 会把产物放到 $GOPATH/bin/<GOOS>_<GOARCH>/ 下
+mv "$(go env GOPATH)/bin/linux_amd64/nginxagent" ./nginx-agent
 ```
 
 **方式三：本地编译**
@@ -98,10 +99,12 @@ cp "$(go env GOPATH)/bin/nginxagent" bin/nginx-agent
 
 ```bash
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
-  go build -trimpath -ldflags="-s -w" -o bin/nginx-agent .
+  go build -trimpath -ldflags="-s -w" -o nginx-agent .
 ```
 
 版本号通过 `-X main.version=...` 注入（例如 `-ldflags "-s -w -X main.version=0.0.1"`），不注入时显示 `dev`，可在 `/api/v1/status` 的 `agent.version` 和 `/healthz` 里看到。
+
+> 容器**不会**自动构建 agent：`./nginx-agent` 是以只读单文件挂进容器的。务必确认它存在且是 linux 可执行文件（`file nginx-agent` 显示 `ELF 64-bit`）；如果这个路径不存在，Docker 会自动建成同名目录，容器日志会报 `Permission denied`。
 
 ### 2. 准备 token
 
