@@ -1,0 +1,91 @@
+# 单机 nginx + nginx-ui 编排
+# 目录约定（与 dir_demo.md 一致）：
+#   config/  nginx 配置（nginx.conf / conf.d / sites-available / sites-enabled / auth）
+#   certs/   证书（站点可复用）
+#   logs/    nginx 日志
+#   ui/      nginx-ui 的 app.ini、数据库、插件
+#   run/     nginx pid 文件（两个容器共享，用于状态判断）
+#   www/     静态站点发布根目录（filex 共享盘挂载点）
+#   bin/     编译好的 nginx-agent
+name: mynginx
+
+services:
+  # ---------------------------------------------------------------- nginx 本体
+  nginx:
+    image: nginx:alpine
+    container_name: mynginx
+    restart: unless-stopped
+    # 用 agent 替换镜像默认入口：它负责拉起 nginx，并提供带 token 的管理 API
+    entrypoint: ["/usr/local/bin/nginx-agent"]
+    init: true
+    # nginx 官方镜像默认 STOPSIGNAL 为 SIGQUIT，显式用 SIGTERM 让 agent 优雅停机
+    stop_signal: SIGTERM
+    stop_grace_period: 20s
+    environment:
+      NGINX_AGENT_ADDR: "0.0.0.0:18080"
+      NGINX_AGENT_TOKEN: "${NGINX_AGENT_TOKEN:?请在 .env 中设置 NGINX_AGENT_TOKEN}"
+      NGINX_BIN: "nginx"
+      NGINX_CONF: "/etc/nginx/nginx.conf"
+      NGINX_PREFIX: "/etc/nginx"
+      NGINX_AGENT_STOP_TIMEOUT: "15s"
+      NGINX_AGENT_AUTO_RESTART: "true"
+      NGINX_AGENT_LOG_LEVEL: "info"
+      TZ: "${TZ:-Asia/Shanghai}"
+    volumes:
+      - ./bin/nginx-agent:/usr/local/bin/nginx-agent:ro
+      # 整目录挂载，nginx-ui 增删站点后无需重启容器即可生效
+      - ./config:/etc/nginx:ro
+      - ./certs:/etc/nginx/certs:ro
+      - ./www:/usr/share/nginx/html:ro
+      - ./logs:/var/log/nginx
+      - ./run:/run/nginx
+    ports:
+      - "80:80"
+      - "443:443"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:18080/healthz"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+  # ------------------------------------------------------------- nginx-ui 控制台
+  nginx-ui:
+    image: uozi/nginx-ui:latest
+    container_name: nginx-ui
+    restart: unless-stopped
+    depends_on:
+      nginx:
+        condition: service_healthy
+    environment:
+      TZ: "${TZ:-Asia/Shanghai}"
+      # 关闭镜像自带的 nginx，UI 只做控制台，真正的 nginx 在 nginx 容器里
+      NGINX_UI_DISABLE_BUNDLED_NGINX: "true"
+      NGINX_UI_SERVER_PORT: "9000"
+      # 配置目录、日志、pid 与 nginx 容器保持完全一致的绝对路径
+      NGINX_UI_NGINX_CONFIG_DIR: "/etc/nginx"
+      NGINX_UI_NGINX_PID_PATH: "/run/nginx/nginx.pid"
+      NGINX_UI_NGINX_ACCESS_LOG_PATH: "/var/log/nginx/access.log"
+      NGINX_UI_NGINX_ERROR_LOG_PATH: "/var/log/nginx/error.log"
+      NGINX_UI_NGINX_LOG_DIR_WHITE_LIST: "/var/log/nginx"
+      # 以下三条把检查/重载/重启动作转发给 agent，由 agent 操作 nginx 进程，
+      # 不挂 docker.sock，也不需要 nginx-ui 直接接触 nginx 容器。
+      NGINX_UI_NGINX_TEST_CONFIG_CMD: "curl -fsS --max-time 30 -X POST http://nginx:18080/api/v1/config/test?token=${NGINX_AGENT_TOKEN}"
+      NGINX_UI_NGINX_RELOAD_CMD: "curl -fsS --max-time 30 -X POST http://nginx:18080/api/v1/reload?token=${NGINX_AGENT_TOKEN}"
+      NGINX_UI_NGINX_RESTART_CMD: "curl -fsS --max-time 60 -X POST http://nginx:18080/api/v1/restart?token=${NGINX_AGENT_TOKEN}"
+    volumes:
+      - ./ui:/etc/nginx-ui
+      # 同一份配置目录，路径与 nginx 容器一致，UI 才能正确读写站点文件
+      - ./config:/etc/nginx
+      - ./certs:/etc/nginx/certs
+      - ./logs:/var/log/nginx:ro
+      - ./run:/run/nginx:ro
+    ports:
+      # 控制台端口，建议只在内网/防火墙后访问，或由 nginx 反代到某个域名
+      - "9000:9000"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:9000/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
