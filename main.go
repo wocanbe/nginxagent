@@ -15,7 +15,10 @@ import (
 	"time"
 )
 
-const agentVersion = "1.0.0"
+// version 由构建时注入，本地直接 go build 时为 dev：
+//
+//	go build -ldflags "-X main.version=0.0.1"
+var version = "dev"
 
 type config struct {
 	addr        string
@@ -71,7 +74,7 @@ func main() {
 
 	errCh := make(chan error, 1)
 	go func() {
-		logger.Info("nginx-agent 已启动", "version", agentVersion, "addr", cfg.addr, "nginx", sup.version)
+		logger.Info("nginx-agent 已启动", "version", version, "addr", cfg.addr, "nginx", sup.version)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errCh <- err
 		}

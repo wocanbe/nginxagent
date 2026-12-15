@@ -1,4 +1,8 @@
-# mynginx
+# nginxagent
+
+[![release](https://github.com/wocanbe/nginxagent/actions/workflows/release.yml/badge.svg)](https://github.com/wocanbe/nginxagent/actions/workflows/release.yml)
+[![license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![go](https://img.shields.io/badge/go-1.22%2B-00ADD8.svg)](go.mod)
 
 用 `nginx:alpine` + 自研 `nginx-agent` 跑 nginx，用 `nginx-ui` 做可视化控制台的单机部署方案。
 
@@ -41,6 +45,9 @@
 ├── compose.yaml              # 编排：nginx + nginx-ui
 ├── go.mod / *.go             # nginx-agent 源码
 ├── bin/nginx-agent           # 编译产物（gitignore）
+├── .github/workflows/        # release.yml：打 tag 自动出多架构二进制
+├── LICENSE                   # MIT
+├── CHANGELOG.md              # 版本变更记录
 ├── config/                   # 挂到两个容器的 /etc/nginx
 │   ├── nginx.conf            # 主配置：include sites-enabled 和 conf.d
 │   ├── mime.types            # 从 nginx 镜像拷贝的基础文件
@@ -64,28 +71,50 @@
 
 ## 快速开始
 
-### 1. 编译 agent
+### 1. 获取 nginx-agent
+
+三种方式任选其一。
+
+**方式一：下载 Release（推荐）**
+
+到 [Releases](https://github.com/wocanbe/nginxagent/releases) 下载对应架构的压缩包（`linux_amd64` / `linux_arm64`），里面已经带好 `nginx-agent`、`compose.yaml`、`config/` 模板和文档：
+
+```bash
+tar -xzf nginxagent_0.0.1_linux_amd64.tar.gz
+cp nginxagent_0.0.1_linux_amd64/nginx-agent bin/
+cp nginxagent_0.0.1_linux_amd64/compose.yaml .
+cp -r nginxagent_0.0.1_linux_amd64/config .
+```
+
+**方式二：go install**
+
+```bash
+GOOS=linux GOARCH=amd64 go install github.com/wocanbe/nginxagent@latest
+cp "$(go env GOPATH)/bin/nginxagent" bin/nginx-agent
+```
+
+**方式三：本地编译**
 
 容器是 Alpine（musl），必须静态编译，不能直接把 Windows/macOS 的产物扔进去：
 
-```powershell
-$env:CGO_ENABLED=0
-$env:GOOS="linux"
-$env:GOARCH="amd64"        # ARM 机器改成 arm64
-go build -trimpath -ldflags="-s -w" -o bin/nginx-agent .
+```bash
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+  go build -trimpath -ldflags="-s -w" -o bin/nginx-agent .
 ```
+
+版本号通过 `-X main.version=...` 注入（例如 `-ldflags "-s -w -X main.version=0.0.1"`），不注入时显示 `dev`，可在 `/api/v1/status` 的 `agent.version` 和 `/healthz` 里看到。
 
 ### 2. 准备 token
 
-```powershell
-"NGINX_AGENT_TOKEN=$([guid]::NewGuid().ToString('N'))$([guid]::NewGuid().ToString('N'))" | Set-Content .env
+```bash
+echo "NGINX_AGENT_TOKEN=$(openssl rand -hex 32)" > .env
 ```
 
 没有 `.env` 或变量为空时，`docker compose up` 会直接报错退出（`${NGINX_AGENT_TOKEN:?...}`），不会起一个没有鉴权的服务。
 
 ### 3. 启动
 
-```powershell
+```bash
 docker compose up -d
 docker compose ps
 ```
@@ -172,3 +201,25 @@ NGINX_UI_NGINX_RESTART_CMD:     "curl ... /api/v1/restart?token=..."
 - **pid 共享**：`config/nginx.conf` 把 pid 写到 `/run/nginx/nginx.pid`，与 nginx-ui 共享 `run/`，UI 靠它判断 nginx 是否在跑。
 - **不挂 docker.sock**：nginx-ui 没有宿主机 root 权限，所有 nginx 操作只能通过带 token 的 API 间接完成。
 - **配置目录整目录挂载**：nginx 侧只读、UI 侧可写，UI 建站/改配置后直接 `reload` 即可生效，不用重建容器。
+
+## 发布（维护者）
+
+发布产物由 [.github/workflows/release.yml](.github/workflows/release.yml) 自动构建：推一个形如 `0.0.1` 的 tag 即可（**不带 `v` 前缀**）。
+
+```bash
+git tag 0.0.1
+git push origin 0.0.1
+```
+
+工作流会在 `golang:1.22-alpine` 容器里静态编译 `linux/amd64` 和 `linux/arm64`，产出：
+
+| 产物 | 内容 |
+|---|---|
+| `nginxagent_<tag>_linux_<arch>.tar.gz` | `nginx-agent`、`compose.yaml`、`config/` 模板、`docs/`、`README.md`、`LICENSE`、`CHANGELOG.md` |
+| `*.tar.gz.sha256` / `checksums.txt` | 校验和 |
+
+同时按 tag 生成 GitHub Release 说明。发版前记得更新 [CHANGELOG.md](CHANGELOG.md)。
+
+## 许可证
+
+[MIT](LICENSE) © 2026 wocanbe

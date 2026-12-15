@@ -30,7 +30,7 @@ POST "http://nginx:18080/api/v1/reload?token=$TOKEN"
 免鉴权存活探针，供 `healthcheck` 使用，不碰 nginx。
 
 ```json
-{ "status": "ok", "version": "1.0.0" }
+{ "status": "ok", "version": "0.0.1" }
 ```
 
 ## GET /api/v1/status
@@ -40,7 +40,7 @@ POST "http://nginx:18080/api/v1/reload?token=$TOKEN"
 ```json
 {
   "agent": {
-    "version": "1.0.0",
+    "version": "0.0.1",
     "uptime_seconds": 120
   },
   "nginx": {
@@ -133,15 +133,15 @@ POST "http://nginx:18080/api/v1/reload?token=$TOKEN"
 
 agent 端口默认不发布到宿主机。临时调试可以进容器执行：
 
-```powershell
+```bash
 docker exec nginx-ui sh -c "curl -fsS 'http://nginx:18080/api/v1/status?token=你的token'"
 ```
 
 或在 compose 里给 nginx 服务临时加 `127.0.0.1:18080:18080` 端口映射，然后：
 
-```powershell
-$h = @{ Authorization = "Bearer 你的token" }
-Invoke-RestMethod -Uri http://127.0.0.1:18080/api/v1/status -Headers $h | ConvertTo-Json -Depth 5
+```bash
+curl -fsS -H "Authorization: Bearer 你的token" \
+  http://127.0.0.1:18080/api/v1/status | jq .
 ```
 
 ## 信号与生命周期

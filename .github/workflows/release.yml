@@ -1,0 +1,78 @@
+name: release
+
+on:
+  push:
+    # 版本 tag 不带 v 前缀，例如 0.0.1、1.2.3
+    tags:
+      - "[0-9]+.[0-9]+.[0-9]+"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: build linux/${{ matrix.goarch }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        goarch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@v4
+
+      # 在 golang:alpine 里静态编译，产物可直接跑在 nginx:alpine（musl）里
+      - name: 编译
+        run: |
+          docker run --rm \
+            -v "$PWD:/src" -w /src \
+            -e CGO_ENABLED=0 \
+            -e GOOS=linux \
+            -e GOARCH=${{ matrix.goarch }} \
+            golang:1.22-alpine \
+            go build -trimpath \
+              -ldflags "-s -w -X main.version=${GITHUB_REF_NAME}" \
+              -o nginx-agent .
+
+      - name: 校验产物
+        run: |
+          set -e
+          file nginx-agent
+          file nginx-agent | grep -q "ELF 64-bit"
+
+      - name: 打包
+        run: |
+          set -e
+          name="nginxagent_${GITHUB_REF_NAME}_linux_${{ matrix.goarch }}"
+          mkdir -p "dist/$name"
+          cp nginx-agent compose.yaml README.md LICENSE CHANGELOG.md "dist/$name"/
+          cp -r config docs "dist/$name"/
+          tar -C dist -czf "dist/$name.tar.gz" "$name"
+          sha256sum "dist/$name.tar.gz" > "dist/$name.tar.gz.sha256"
+          ls -lh dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nginxagent-linux-${{ matrix.goarch }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: publish release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: 汇总校验文件
+        run: |
+          cd dist
+          cat ./*.sha256 > checksums.txt
+          ls -lh
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true

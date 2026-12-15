@@ -16,12 +16,12 @@
 
 ## 发布静态站点
 
-```powershell
+```bash
 # 本地打包
-Compress-Archive -Path .\dist\* -DestinationPath web1.zip
+zip -r web1.zip ./dist
 
 # 服务器上解压到发布根
-Expand-Archive -Path .\www\web1.zip -DestinationPath .\www\web1 -Force
+mkdir -p www/web1 && unzip -o web1.zip -d www/web1
 ```
 
 访问前需要先在 nginx-ui 里建好该域名（或建一条泛域名站点，见 `docs/nginx-ui.md`）。目录名就是子域名前缀。
@@ -38,11 +38,21 @@ agent 不会在配置非法时自动 reload；但如果你手工改了文件又�
 
 ## 升级 agent
 
-二进制是只读单文件挂载，替换文件后必须重建容器（单文件 bind mount 绑定的是旧 inode，`restart` 看不到新文件）：
+二进制是只读单文件挂载，替换文件后必须重建容器（单文件 bind mount 绑定的是旧 inode，`restart` 看不到新文件）。
 
-```powershell
-$env:CGO_ENABLED=0; $env:GOOS="linux"; $env:GOARCH="amd64"
-go build -trimpath -ldflags="-s -w" -o bin/nginx-agent .
+用 Release 产物直接替换：
+
+```bash
+tar -xzf nginxagent_0.0.1_linux_amd64.tar.gz
+cp nginxagent_0.0.1_linux_amd64/nginx-agent bin/nginx-agent
+docker compose up -d --force-recreate nginx
+```
+
+或者从源码编译（`-X main.version` 会把版本号写进 `/api/v1/status`）：
+
+```bash
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+  go build -trimpath -ldflags="-s -w -X main.version=0.0.1" -o bin/nginx-agent .
 docker compose up -d --force-recreate nginx
 ```
 
@@ -60,7 +70,7 @@ Linux 服务器上如果容器报 `permission denied`，给二进制补执行权
 
 agent 日志每条请求一行（方法、路径、状态码、来源、耗时）。要更详细：
 
-```powershell
+```bash
 # compose.yaml 里把 NGINX_AGENT_LOG_LEVEL 改成 debug 后
 docker compose up -d
 ```
@@ -82,18 +92,18 @@ logs/  run/  www/         # 可选（www 是站点内容，自己按需备份）
 
 ### 站点打不开
 
-```powershell
+```bash
 docker compose ps                       # 两个容器是否 healthy
 docker logs --tail 50 mynginx           # nginx 是否启动失败（[emerg]）
 docker exec mynginx ls /etc/nginx/sites-enabled
-docker exec mynginx nginx -T | Select-String "server_name"
+docker exec mynginx nginx -T | grep server_name
 ```
 
 依次确认：容器在跑 → 配置里确有该 server → `sites-enabled` 里有软链 → DNS/端口通。
 
 ### 改完配置点重载失败
 
-```powershell
+```bash
 docker logs --tail 30 nginx-ui          # 看 curl 返回值/报错
 docker exec nginx-ui sh -c "curl -fsS -X POST 'http://nginx:18080/api/v1/config/test?token=你的token'"
 ```
@@ -108,7 +118,7 @@ docker exec nginx-ui sh -c "curl -fsS -X POST 'http://nginx:18080/api/v1/config/
 
 ### 想看 nginx 是否被自动拉起过
 
-```powershell
+```bash
 docker exec nginx-ui sh -c "curl -fsS 'http://nginx:18080/api/v1/status?token=你的token'"
 ```
 

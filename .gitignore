@@ -1,7 +1,12 @@
 bin/
+dist/
 logs/
 run/
 ui/
 certs/
 www/
 .env
+
+# 本地 go build / go install 在仓库根目录的产物
+/nginxagent
+/nginxagent.exe

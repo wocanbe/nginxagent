@@ -51,13 +51,13 @@ func (a *api) handler() http.Handler {
 }
 
 func (a *api) handleHealth(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "version": agentVersion})
+	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "version": version})
 }
 
 func (a *api) handleStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, statusResponse{
 		Agent: agentStatus{
-			Version:       agentVersion,
+			Version:       version,
 			UptimeSeconds: int64(time.Since(a.startedAt).Seconds()),
 		},
 		Nginx: a.sup.Snapshot(),
