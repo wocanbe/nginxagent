@@ -82,11 +82,11 @@ docker compose up -d
 整目录拷贝即可，无状态在容器里：
 
 ```
-config/  certs/  ui/      # 必须
+config/  ui/              # 必须（证书在 config/certs/）
 logs/  run/  www/         # 可选（www 是站点内容，自己按需备份）
 ```
 
-`ui/` 里有 nginx-ui 的数据库（账号、站点元数据）和插件，迁移时一起带走；`certs/` 里的私钥注意权限。
+`ui/` 里有 nginx-ui 的数据库（账号、站点元数据）和插件，迁移时一起带走；`config/certs/` 里的私钥注意权限。
 
 ## 排查清单
 

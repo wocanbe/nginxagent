@@ -87,7 +87,7 @@ server {
 
 ### HTTPS / 证书
 
-- UI 里用「证书」功能申请或上传，证书文件放到 `certs/`（容器内 `/etc/nginx/certs`），站点配置里 `ssl_certificate` 指过去。
+- UI 里用「证书」功能申请或上传，证书文件放到 `config/certs/`（容器内 `/etc/nginx/certs`），站点配置里 `ssl_certificate` 指过去。
 - 证书是按文件复用的：多个站点可以引用同一对证书文件。
 - 换证书后点重载即可；两个容器是目录挂载，新文件对 nginx 容器立即可见。
 

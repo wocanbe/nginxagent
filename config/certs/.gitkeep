@@ -1,0 +1,1 @@
+# 站点证书目录，容器内可见为 /etc/nginx/certs（随 config/ 一起挂载）

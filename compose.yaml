@@ -1,7 +1,6 @@
 # 单机 nginx + nginx-ui 编排
 # 目录约定（与 dir_demo.md 一致）：
-#   config/  nginx 配置（nginx.conf / conf.d / sites-available / sites-enabled / auth）
-#   certs/   证书（站点可复用）
+#   config/  nginx 配置（nginx.conf / conf.d / sites-available / sites-enabled / auth / certs）
 #   logs/    nginx 日志
 #   ui/      nginx-ui 的 app.ini、数据库、插件
 #   run/     nginx pid 文件（两个容器共享，用于状态判断）
@@ -33,9 +32,8 @@ services:
       TZ: "${TZ:-Asia/Shanghai}"
     volumes:
       - ./bin/nginx-agent:/usr/local/bin/nginx-agent:ro
-      # 整目录挂载，nginx-ui 增删站点后无需重启容器即可生效
+      # 整目录挂载（含 certs），nginx-ui 增删站点后无需重启容器即可生效
       - ./config:/etc/nginx:ro
-      - ./certs:/etc/nginx/certs:ro
       - ./www:/usr/share/nginx/html:ro
       - ./logs:/var/log/nginx
       - ./run:/run/nginx
@@ -75,9 +73,8 @@ services:
       NGINX_UI_NGINX_RESTART_CMD: "curl -fsS --max-time 60 -X POST http://nginx:18080/api/v1/restart?token=${NGINX_AGENT_TOKEN}"
     volumes:
       - ./ui:/etc/nginx-ui
-      # 同一份配置目录，路径与 nginx 容器一致，UI 才能正确读写站点文件
+      # 同一份配置目录（含 certs），路径与 nginx 容器一致，UI 才能正确读写站点文件
       - ./config:/etc/nginx
-      - ./certs:/etc/nginx/certs
       - ./logs:/var/log/nginx:ro
       - ./run:/run/nginx:ro
     ports:

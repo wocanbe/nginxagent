@@ -3,9 +3,12 @@ dist/
 logs/
 run/
 ui/
-certs/
 www/
 .env
+
+# 证书：只保留目录占位，私钥不进版本库
+/config/certs/*
+!/config/certs/.gitkeep
 
 # 本地 go build / go install 在仓库根目录的产物
 /nginxagent

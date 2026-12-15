@@ -22,12 +22,12 @@
          │  uozi/nginx-ui     │───────▶│   PID1: nginx-agent         │
          │  只做 UI，无 nginx  │ token  │     └─ nginx (daemon off)   │
          └─────────┬──────────┘        └────────────▲───────────────┘
-                   │  共享 config/certs/logs/run     │  :80 :443
+                   │  共享 config(含证书)/logs/run  │  :80 :443
                    └──────────────┬──────────────────┘
                                   │
-   ┌──────────┬──────────┬────────┴────────┬──────────────┐
-   │ config/  │ certs/   │ logs/ run/ www/ │  bin/agent   │
-   └──────────┴──────────┴─────────────────┴──────────────┘
+   ┌──────────┬──────────────────┬────────────────────┐
+   │ config/  │ logs/ run/ www/  │     bin/agent      │
+   └──────────┴──────────────────┴────────────────────┘
 ```
 
 工作分工：
@@ -55,8 +55,7 @@
 │   ├── sites-available/      # nginx-ui 建站落盘目录
 │   ├── sites-enabled/        # nginx-ui 建站后软链到这里
 │   ├── auth/                 # htpasswd 等认证文件
-│   └── certs/                # 仅挂载点占位，证书实体在顶层 certs/
-├── certs/                    # 证书（站点可复用）
+│   └── certs/                # 站点证书（容器内 /etc/nginx/certs，多站复用）
 ├── logs/                     # access.log / error.log
 ├── run/                      # nginx.pid（两个容器共享）
 ├── www/                      # 静态发布根，对应 filex 的 www 目录
@@ -67,7 +66,7 @@
     └── operations.md         # 日常运维与排查
 ```
 
-`config/`、`certs/`、`logs/`、`run/`、`ui/`、`www/` 都是运行时目录，首次 `docker compose up` 时自动创建（`certs/`、`logs/`、`run/`、`ui/` 已在 `.gitignore` 中）。
+`config/`、`logs/`、`run/`、`ui/`、`www/` 都是运行时目录，首次 `docker compose up` 时自动创建（`logs/`、`run/`、`ui/`、`www/` 已在 `.gitignore` 中，`config/certs/` 只保留目录占位）。
 
 ## 快速开始
 
